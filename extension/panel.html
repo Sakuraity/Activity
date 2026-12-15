@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>竖排标签页</title>
+<link rel="stylesheet" href="style.css">
+<main class="side">
+  <header>
+    <h1><img src="mark.svg" alt=""><span>Activity</span></h1>
+    <button id="new" title="新建未分组标签页">新标签页</button>
+  </header>
+  <label class="search"><input type="search" placeholder="搜索本窗口的标签页或组" aria-label="搜索本窗口的标签页或组" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+  <div role="alert"></div><div class="sr" role="status"></div>
+  <section class="list pins" aria-label="已固定"></section>
+  <div class="list" id="opened">正在读取标签页…</div>
+  <footer aria-live="polite"></footer>
+  <div class="summary">
+    <span id="count" title="拖动排序或移入组，Alt + ↑ / ↓ 微调"></span><button id="task" hidden></button>
+    <div class="controls">
+      <button id="locate" title="定位当前页" aria-label="定位当前页"></button>
+      <button id="density"></button><button id="theme"></button>
+    </div>
+  </div>
+</main>
+<dialog aria-labelledby="question"><form>
+  <h2 id="question"></h2><div id="fields"></div><p id="warning"></p>
+  <div class="actions"><button type="button" id="cancel">取消</button><button class="primary" id="ok">确定</button></div>
+</form></dialog>
+<script type="module" src="app.js"></script>
+</html>

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Activity · 标签页",
+  "version": "1.2.0",
+  "minimum_chrome_version": "116",
+  "description": "返回刚才的标签组，按组名、标题和网址跨窗口搜索，用竖排侧栏管理 Chrome 原生标签组。",
+  "permissions": ["tabs", "tabGroups", "sessions", "sidePanel", "favicon", "storage"],
+  "icons": {"128": "icon.png"},
+  "action": {"default_title": "竖排标签页"},
+  "background": {"service_worker": "worker.js", "type": "module"},
+  "commands": {
+    "find-tab": {
+      "suggested_key": { "default": "Alt+Shift+K" },
+      "description": "打开 Activity 并搜索所有窗口"
+    }
+  },
+  "chrome_url_overrides": {"newtab": "activity.html"},
+  "side_panel": {"default_path": "panel.html"},
+  "incognito": "not_allowed"
+}

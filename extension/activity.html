@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Activity · 标签页</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<main class="home">
+  <header class="controls">
+    <button id="density"></button><button id="theme"></button>
+    <button id="panel" title="打开竖排标签页">竖排标签页</button>
+  </header>
+  <h1><img src="mark.svg" alt=""><span>Activity</span></h1>
+  <label class="search"><input type="search" placeholder="搜索标题、网址或标签组" aria-label="搜索标题、网址或标签组" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+  <div role="alert"></div><div class="sr" role="status"></div>
+  <div class="columns">
+    <section>
+      <div class="bar">
+        <h2>已打开 <span id="count"></span></h2>
+        <div class="filter"><select id="filter" aria-label="筛选已打开的标签组"><option value="">全部标签组</option></select></div>
+      </div>
+      <div class="list" id="opened">正在读取标签页…</div>
+    </section>
+    <section>
+      <div class="bar"><h2>最近关闭 <span id="past"></span></h2></div>
+      <div class="list" id="closed"></div>
+    </section>
+  </div>
+  <footer><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 清空</span><span id="shortcut"></span></footer>
+</main>
+<script type="module" src="app.js"></script>
+</html>
