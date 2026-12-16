@@ -13,6 +13,35 @@ export function context(tabs, current, lastId) {
   return { windowId: current.windowId, groupId, own, previousId: previous?.id };
 }
 
+export function duplicates(tabs, groups) {
+  const byUrl = new Map();
+  for (const tab of tabs) {
+    if (tab.pendingUrl || !/^https?:\/\//.test(tab.url)) continue;
+    if (!byUrl.has(tab.url)) byUrl.set(tab.url, []);
+    byUrl.get(tab.url).push(tab);
+  }
+  const extra = [];
+  for (const copies of byUrl.values()) {
+    if (copies.length < 2) continue;
+    const removable = copies.filter(t => !t.active && !t.pinned && !t.audible && !groups.get(t.groupId)?.shared);
+    // A protected copy already keeps this URL open.
+    if (removable.length === copies.length) {
+      removable.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+      removable.shift();
+    }
+    extra.push(...removable);
+  }
+  return extra;
+}
+
+export function emptiedGroups(tabs, copies) {
+  const closing = new Set(copies.map(t => t.id));
+  const emptied = new Set(copies.map(t => t.groupId));
+  emptied.delete(-1);
+  for (const tab of tabs) if (!closing.has(tab.id)) emptied.delete(tab.groupId);
+  return emptied;
+}
+
 export function recent(sessions, opened) {
   const seen = new Set(opened.map(address));
   const result = [];

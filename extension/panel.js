@@ -1,24 +1,10 @@
 import { nameOf } from './model.js';
-import { $, input, list, node, icon, button, groupLabel, page, notice, run } from './view.js';
+import { $, input, list, node, icon, button, groupLabel, page, notice, run, ask, closeTabs } from './view.js';
 
 const colors = { grey: '灰', blue: '蓝', red: '红', yellow: '黄', green: '绿', pink: '粉', purple: '紫', cyan: '青', orange: '橙' };
 const pins = $('.pins');
 let state, activeId;
 export let dragging;
-
-function ask(title, action, message, ...fields) {
-  const dialog = $('dialog');
-  $('#question').textContent = title;
-  $('#fields').replaceChildren(...fields);
-  $('#warning').textContent = message;
-  $('#ok').textContent = action;
-  dialog.returnValue = '';
-  dialog.showModal();
-  (fields.length ? $('#fields input, #fields select') : $('#cancel')).focus();
-  return new Promise(resolve => {
-    dialog.onclose = () => resolve(dialog.returnValue);
-  });
-}
 
 function groupFields(group) {
   const fields = node('div', '', 'group-fields');
@@ -121,26 +107,8 @@ async function confirmRemoval(tab, close) {
   return true;
 }
 
-let undoTimer;
 async function closeTab(tab) {
-  if (!await confirmRemoval(tab, true)) return;
-  const latest = async () => (await chrome.sessions.getRecentlyClosed({ maxResults: 1 }))[0]?.tab;
-  const before = await latest();
-  await chrome.tabs.remove(tab.id);
-  const after = await latest();
-  const footer = $('footer');
-  clearTimeout(undoTimer);
-  const reset = () => footer.replaceChildren();
-  footer.textContent = '已关闭标签页';
-  if (after?.sessionId && after.url === tab.url && after.sessionId !== before?.sessionId) {
-    const undo = node('button', '撤销关闭');
-    undo.onclick = () => run(async () => {
-      reset();
-      await chrome.sessions.restore(after.sessionId);
-    });
-    footer.append(undo);
-  }
-  undoTimer = setTimeout(reset, 8000);
+  if (await confirmRemoval(tab, true)) await closeTabs([tab], '已关闭标签页');
 }
 
 async function move(tab, groupId, target, create) {
@@ -294,8 +262,6 @@ export function render(snapshot, shown) {
 }
 
 export function init(schedule) {
-  $('form').onsubmit = e => { e.preventDefault(); $('dialog').close('ok'); };
-  $('#cancel').onclick = () => $('dialog').close();
   $('#new').prepend(icon('plus'));
   $('#new').onclick = () => run(() => chrome.tabs.create({ windowId: state.ctx.windowId }));
   $('#task').onclick = () => {

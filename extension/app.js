@@ -1,9 +1,18 @@
-import { address, isHome, nameOf, hostOf, context, recent, results } from './model.js';
-import { $, input, list, groupLabel, icon, node, notice, page, run } from './view.js';
+import { address, isHome, nameOf, hostOf, context, recent, results, duplicates, emptiedGroups } from './model.js';
+import { $, input, list, groupLabel, icon, node, notice, page, run, ask, closeTabs } from './view.js';
 
 const side = $('.side') ? await import('./panel.js') : null;
 const filter = $('#filter');
 const closed = $('#closed');
+const cleanup = node('div', '', 'cleanup');
+const summary = node('span');
+const dedupe = node('button', '一键去重');
+summary.id = 'duplicates';
+dedupe.setAttribute('aria-describedby', summary.id);
+dedupe.title = '按完整网址去重，优先保留最近访问的页面。当前页、固定页、正在发声的页面和共享组内的页面不会关闭。';
+cleanup.hidden = true;
+cleanup.append(icon('tabs'), summary, dedupe);
+$('#feedback').before(cleanup);
 let state, selected, revision = 0;
 
 function updateFilter({ opened, groups, ctx }) {
@@ -80,20 +89,58 @@ function select(item) {
   }
 }
 
+function shownTabs({ opened, groups, ctx }) {
+  const query = input.value.trim();
+  if (side && !query) return opened;
+  const scope = filter?.value;
+  const scoped = !scope ? opened : opened.filter(t => scope === 'pinned' ? t.pinned : String(t.groupId) === scope);
+  return results(scoped, groups, ctx, query);
+}
+
+async function closeDuplicates({ tabs, groups, ctx }, copies) {
+  const emptied = emptiedGroups(tabs, copies);
+  if (emptied.size) {
+    const names = [...emptied].map(id => `「${nameOf(groups.get(id))}」`).join('、');
+    if (!await ask(`关闭 ${copies.length} 个重复页？`, '关闭重复页', `去重会清空并移除以下标签组：${names}。`)) return;
+  }
+  dedupe.disabled = true;
+  try {
+    // Check that each URL still has a keeper and no additional group will disappear.
+    const live = await readTabs(ctx.windowId);
+    const extra = duplicates(shownTabs({ ...live, ctx }), live.groups);
+    const expected = new Map(copies.map(t => [t.id, t]));
+    const changed = extra.some(t => {
+      const old = expected.get(t.id);
+      return !old || old.url !== t.url || old.windowId !== t.windowId || old.groupId !== t.groupId;
+    });
+    if (extra.length !== copies.length || changed || [...emptiedGroups(live.tabs, extra)].some(id => !emptied.has(id))) {
+      return notice('标签页已变化，请检查后重新去重。');
+    }
+    await closeTabs(extra, `已关闭 ${extra.length} 个重复页`);
+    cleanup.hidden = true;
+  } finally {
+    dedupe.disabled = false;
+    schedule();
+  }
+}
+
 function render() {
   if (!state) return;
-  const { opened, past, groups, ctx } = state;
-  const query = input.value.trim();
+  const { past, groups, ctx } = state;
+  const shown = shownTabs(state);
   const focus = document.activeElement;
   const focusKey = focus.dataset.key;
   const restore = focusKey && focus.closest('.list');
   const oldIndex = restore ? [...restore.querySelectorAll('button')].indexOf(focus) : -1;
   list.replaceChildren();
-  if (side) {
-    side.render(state, query ? results(opened, groups, ctx, query) : opened);
-  } else {
-    const scoped = opened.filter(t => !filter.value || (filter.value === 'pinned' ? t.pinned : String(t.groupId) === filter.value));
-    renderHome(results(scoped, groups, ctx, query), results(past, groups, ctx, query), groups, ctx);
+  if (side) side.render(state, shown);
+  else renderHome(shown, results(past, groups, ctx, input.value), groups, ctx);
+  const copies = duplicates(shown, groups);
+  cleanup.hidden = !copies.length;
+  if (copies.length) {
+    const scope = input.value.trim() || filter?.value ? '结果中有' : side ? '本窗口有' : '所有窗口共';
+    summary.textContent = `${scope} ${copies.length} 个重复页`;
+    dedupe.onclick = () => run(() => closeDuplicates(state, copies));
   }
   if (restore) {
     const buttons = [...restore.querySelectorAll('button')];
@@ -107,22 +154,30 @@ function render() {
   $('[role=status]').textContent = `共 ${pages.length} 个页面`;
 }
 
+async function readTabs(windowId) {
+  const [tabs, groups] = await Promise.all([
+    chrome.tabs.query(side ? { windowId } : { windowType: 'normal' }),
+    chrome.tabGroups.query(side ? { windowId } : {})
+  ]);
+  const opened = side ? tabs : tabs.filter(t => !isHome(address(t)));
+  return { tabs, opened, groups: new Map(groups.map(g => [g.id, g])) };
+}
+
 async function refresh() {
   const version = ++revision;
   const current = side ? await chrome.windows.getCurrent() : await chrome.tabs.getCurrent();
   const windowId = side ? current.id : current.windowId;
-  const [tabs, groups, sessions, memory] = await Promise.all([
-    chrome.tabs.query(side ? { windowId } : { windowType: 'normal' }),
-    chrome.tabGroups.query(side ? { windowId } : {}),
+  const [snapshot, sessions, memory] = await Promise.all([
+    readTabs(windowId),
     side ? [] : chrome.sessions.getRecentlyClosed({ maxResults: 25 }),
     chrome.storage.session.get(String(windowId))
   ]);
   if (version !== revision || side?.dragging) return;
+  const { tabs } = snapshot;
   const active = side ? tabs.find(t => t.active) : current;
   if (!active) return;
   const ctx = context(tabs, active, memory[windowId]);
-  const opened = side ? tabs : tabs.filter(t => !isHome(address(t)));
-  state = { opened, ctx, groups: new Map(groups.map(g => [g.id, g])), past: recent(sessions, tabs) };
+  state = { ...snapshot, ctx, past: recent(sessions, tabs) };
   if (!side) updateFilter(state);
   render();
 }
@@ -218,7 +273,7 @@ for (const event of [tabs.onCreated, tabs.onRemoved, tabs.onActivated, tabs.onMo
   tabs.onDetached, tabs.onReplaced, groups.onCreated, groups.onUpdated, groups.onMoved,
   groups.onRemoved, chrome.storage.session.onChanged]) event.addListener(schedule);
 tabs.onUpdated.addListener((id, change) => {
-  if (['title', 'url', 'pinned', 'groupId', 'favIconUrl'].some(key => key in change)) schedule();
+  if (['title', 'url', 'pinned', 'groupId', 'favIconUrl', 'audible', 'status'].some(key => key in change)) schedule();
 });
 document.addEventListener('visibilitychange', schedule);
 refresh().catch(loadError);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { context, results, recent } from '../extension/model.js';
+import { context, results, recent, duplicates, emptiedGroups } from '../extension/model.js';
 
 const home = { id: 30, windowId: 1, groupId: -1, url: 'chrome://newtab/', lastAccessed: 300 };
 const pages = [
@@ -29,6 +29,42 @@ test('按上下文、匹配程度和上次访问排序；组名、中文网址�
   assert.deepEqual(ids('任务 Ａ 图 Docs'), [2]);
   assert.deepEqual(ids('调研 docs'), [4]);
   assert.deepEqual(ids('调研 首页'), []);
+});
+
+test('每个完整网址保留最近访问的一页；只在给定范围内去重', () => {
+  const [a, b] = pages;
+  const tabs = [...pages, { ...a, id: 5, lastAccessed: 50, title: '新标题' },
+    { ...a, id: 6, lastAccessed: 20 }, { ...b, id: 7, windowId: 2, groupId: 7, lastAccessed: 2 }];
+  const ids = scope => duplicates(scope, groups).map(t => t.id).sort();
+  const removed = ids(tabs);
+  assert.deepEqual(removed, [1, 6, 7]);
+  assert.deepEqual(ids(tabs.filter(t => t.windowId === 1)), [1, 6]);
+  assert.deepEqual(ids(tabs.filter(t => !removed.includes(t.id))), []);
+  assert.deepEqual(ids([a, ...['?p=1', '?p=2', '#intro', '/'].map((s, i) => ({ id: i + 2, url: a.url + s }))]), []);
+});
+
+test('只提示会被整批清空的标签组，未显示的新标签页也能保留分组', () => {
+  assert.deepEqual([...emptiedGroups(pages, [pages[0], pages[2]])], []);
+  assert.deepEqual([...emptiedGroups(pages, pages.slice(0, 3))], [5]);
+  assert.deepEqual([...emptiedGroups([...pages, { ...home, groupId: 5 }], pages)], [7]);
+});
+
+test('当前页、固定页、正在发声的页面和共享组只作为保留项', () => {
+  const shared = new Map([[7, { shared: true }]]);
+  const copy = { ...pages[2], id: 9, lastAccessed: 500 };
+  const protectedTabs = [{ active: true }, { pinned: true }, { audible: true }, { groupId: 7 }]
+    .map((props, id) => ({ ...pages[2], id, ...props }));
+  for (const tab of protectedTabs) assert.deepEqual(duplicates([copy, tab], shared), [copy]);
+  assert.deepEqual(duplicates([...protectedTabs, copy], shared), [copy]);
+});
+
+test('忽略新标签页、内部页面和跳转中的页面；没有访问时间时保留第一份', () => {
+  const page = { id: 1, url: 'https://docs.test/' };
+  const copy = { ...page, id: 2 };
+  assert.deepEqual(duplicates([page, copy], groups), [copy]);
+  const ignored = [home, {}, { url: 'about:blank' }, { url: 'chrome://settings/' },
+    { ...page, pendingUrl: 'https://other.test/' }, { pendingUrl: page.url }];
+  assert.deepEqual(duplicates([...ignored, ...ignored, copy], groups), []);
 });
 
 test('去掉其他窗口仍有的副本，整窗关闭仅返回单页，重复网址保留最新会话', () => {

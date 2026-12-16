@@ -52,6 +52,57 @@ export async function run(action) {
   }
 }
 
+const dialog = node('dialog');
+dialog.setAttribute('aria-labelledby', 'question');
+dialog.setAttribute('aria-describedby', 'warning');
+dialog.innerHTML = `<form method="dialog">
+  <h2 id="question"></h2><div id="fields"></div><p id="warning"></p>
+  <div class="actions"><button type="button" id="cancel">取消</button><button class="primary" id="ok" value="ok">确定</button></div>
+</form>`;
+document.body.append(dialog);
+$('#cancel').onclick = () => dialog.close();
+
+export function ask(title, action, message, ...fields) {
+  $('#question').textContent = title;
+  $('#fields').replaceChildren(...fields);
+  $('#warning').textContent = message;
+  $('#ok').textContent = action;
+  dialog.returnValue = '';
+  dialog.showModal();
+  (fields.length ? $('#fields input, #fields select') : $('#cancel')).focus();
+  return new Promise(resolve => {
+    dialog.onclose = () => resolve(dialog.returnValue);
+  });
+}
+
+let undoTimer;
+export async function closeTabs(tabs, message) {
+  const latest = () => chrome.sessions.getRecentlyClosed({ maxResults: Math.min(tabs.length, 25) });
+  const before = new Set((await latest()).map(s => s.tab?.sessionId));
+  await chrome.tabs.remove(tabs.map(t => t.id));
+  const counts = new Map();
+  for (const { url } of tabs) counts.set(url, (counts.get(url) || 0) + 1);
+  const ids = [];
+  for (const { tab } of await latest()) {
+    if (!tab?.sessionId || before.has(tab.sessionId) || !counts.get(tab.url)) continue;
+    counts.set(tab.url, counts.get(tab.url) - 1);
+    ids.push(tab.sessionId);
+  }
+  const feedback = $('#feedback');
+  clearTimeout(undoTimer);
+  const reset = () => feedback.replaceChildren();
+  feedback.textContent = message;
+  if (ids.length) {
+    const undo = node('button', ids.length === tabs.length ? '撤销关闭' : `恢复 ${ids.length} 页`);
+    undo.onclick = () => run(async () => {
+      reset();
+      for (const id of ids) await chrome.sessions.restore(id);
+    });
+    feedback.append(undo);
+  }
+  undoTimer = setTimeout(reset, 8000);
+}
+
 export function button(key, title, action) {
   const el = node('button', '', `tool ${key}`);
   el.type = 'button';

@@ -104,6 +104,17 @@ p { font-size: 14px; overflow-wrap: anywhere }
 [role=alert]:not(:empty) { color: var(--danger); margin: 10px 4px 0; font-size: 13px }
 [role=alert] button { display: inline; text-decoration: underline }
 .sr, .pins .row:not(:only-child) .copy { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap }
+.cleanup, #feedback:not(:empty) {
+  display: flex; flex: none; align-items: center; gap: 8px;
+  background: var(--paper); border-radius: 11px; padding: 5px 6px 5px 12px;
+  font-size: 13px; color: var(--fg); font-variant-numeric: tabular-nums;
+}
+.cleanup > svg { color: var(--muted) }
+.cleanup button, #feedback button { margin-left: auto; flex: none; color: var(--focus); font-weight: 600; padding: 6px 10px }
+.cleanup button:hover, #feedback button:hover { background: var(--accent) }
+.cleanup button:disabled { color: var(--muted); cursor: wait }
+.home :is(.cleanup, #feedback:not(:empty)) { margin-top: 6px }
+.side :is(.cleanup, #feedback:not(:empty)) { margin-bottom: 7px }
 
 /* Activity */
 body:has(.home) {
@@ -217,8 +228,6 @@ h2 span { font-size: 14px; font-weight: 500 }
 .summary #count { flex: none }
 #task { padding: 6px; color: var(--fg); gap: 5px; white-space: nowrap }
 #task .group-label { gap: 4px }
-.side footer:not(:empty) { flex: none; border-radius: 11px; padding: 7px 10px; justify-content: space-between; background: var(--paper); margin-bottom: 7px }
-.side footer button { color: var(--focus); font-weight: 600; padding: 5px }
 .dragging :is(.row, .group-bar) > * { pointer-events: none }
 .side.dragging [data-drop] { outline: 2px solid var(--color, var(--focus)); outline-offset: -2px; background: var(--wash) }
 .dragging [data-drop=above] { box-shadow: 0 -3px 3px var(--focus) }
